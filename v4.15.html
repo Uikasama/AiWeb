@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chatmini - V4.37 Consistent Stroke</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Google Material Symbols -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    
+    <style>
+        body { font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+        pre, code { font-family: 'Roboto Mono', monospace; }
+        
+        /* --- Chatmini 漸變文字 --- */
+        .gemini-gradient-text {
+            background: linear-gradient(74deg, #4285F4 0%, #9B72CB 25%, #D96570 50%, #9B72CB 75%, #4285F4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-size: 300% 100%;
+            animation: gradient-move 8s infinite linear;
+        }
+
+        @keyframes gradient-move {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 100% 50%; }
+        }
+
+        .animate-fade-in { animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+        .animate-fade-in-up { animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- 核心 Spinner 动画 (高解析度修正版 r=18, C≈113.1) --- */
+        
+        /* 1. 容器旋转：匀速 */
+        @keyframes spin-linear { 
+            100% { transform: rotate(360deg); } 
+        }
+        
+        /* 2. 线条伸缩：完美循环 (基于 r=18 的大尺寸计算) */
+        /* C ≈ 113.1 */
+        @keyframes dash-sharp {
+            0% {
+                stroke-dasharray: 1, 200;
+                stroke-dashoffset: 0;
+            }
+            50% {
+                stroke-dasharray: 85, 200; /* 约 75% 圈 */
+                stroke-dashoffset: -28;
+            }
+            100% {
+                stroke-dasharray: 1, 200;
+                stroke-dashoffset: -113.1; /* 完美闭环 */
+            }
+        }
+
+        /* 基础样式类 */
+        .spinner-container { 
+            animation-name: spin-linear; 
+            animation-timing-function: linear; 
+            animation-iteration-count: infinite; 
+        }
+        .spinner-stroke { 
+            animation-name: dash-sharp; 
+            animation-timing-function: ease-in-out; 
+            animation-iteration-count: infinite; 
+            stroke-linecap: round; 
+        }
+
+        /* 速度控制变量 (唯一变量) */
+        .speed-low { animation-duration: 2.5s; }    /* 低速 */
+        .speed-medium { animation-duration: 1.5s; } /* 中速 (标准) */
+        .speed-high { animation-duration: 0.75s; }  /* 高速 */
+
+        /* --- 其他样式 --- */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .thought-accordion-content {
+            transition: max-height 0.4s cubic-bezier(0.2, 0, 0, 1), opacity 0.4s ease;
+            overflow: hidden;
+        }
+
+        .thought-item-enter { 
+            animation: slideInRight 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; 
+            opacity: 0; 
+            transform: translateX(10px); 
+        }
+        @keyframes slideInRight { 
+            to { opacity: 1; transform: translateX(0); } 
+        }
+        
+        .typing-cursor::after {
+            content: ''; display: inline-block; width: 8px; height: 18px; background-color: #000000;
+            margin-left: 2px; vertical-align: sub; border-radius: 4px; 
+            animation: blink 1.2s step-end infinite;
+            opacity: 0.7;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* Table & Prose */
+        .md-table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 0; font-size: 0.9rem; border-radius: 12px; overflow: hidden; border: 1px solid #E5E7EB; box-shadow: 0 1px 2px rgba(0,0,0,0.02); min-width: 500px; }
+        .md-table th { background-color: #F8F9FA; font-weight: 600; text-align: left; padding: 14px 20px; border-bottom: 1px solid #E5E7EB; color: #1F1F1F; }
+        .md-table td { padding: 14px 20px; border-bottom: 1px solid #F3F4F6; color: #374151; transition: background 0.2s; }
+        .md-table tr:last-child td { border-bottom: none; }
+        .md-table tr:hover td { background-color: #F9FAFB; }
+        
+        .table-wrapper { width: 100%; overflow-x: auto; margin: 1.5rem 0; border-radius: 12px; }
+
+        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin: 1rem 0; }
+        .prose li { margin-bottom: 0.5rem; }
+        .btn-hover-effect { transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1); }
+        .btn-hover-effect:active { transform: scale(0.95); }
+
+        .material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; font-size: 20px; }
+        .icon-filled { font-variation-settings: 'FILL' 1; }
+
+        /* --- 背景光暈動畫 --- */
+        @keyframes blob-bounce {
+            0% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+            100% { transform: translate(0, 0) scale(1); }
+        }
+        .blob {
+            position: absolute;
+            filter: blur(80px);
+            z-index: 0;
+            opacity: 0.6;
+            animation: blob-bounce 10s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-white h-screen w-screen overflow-hidden text-[#1f1f1f]">
+    <div id="root" class="h-full w-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        /* --- 實驗任務數據 --- */
+        const TASKS = [
+            {
+                id: 1,
+                title: "任務一：無線滑鼠",
+                sub: "思考：5秒 (簡單)",
+                duration: 5000,
+                query: "推薦一款100元左右的辦公用無線滑鼠。",
+                response: `<p>針對 <strong>100元預算</strong> 和 <strong>辦公場景</strong>，推薦以下兩款高性價比選擇：</p>
+<ul>
+<li><strong>羅技 M220</strong> (約 ¥89)：<br>主打靜音按鍵，非常適合辦公室使用，續航可達18個月。</li>
+<li><strong>小米無線滑鼠 3</strong> (約 ¥59)：<br>多彩配色，磨砂質感，支持2.4G+藍牙雙模，性價比極高。</li>
+</ul>
+<p><strong>建議：</strong>追求品牌和靜音選羅技，追求雙模連接和顏值選小米。</p>`
+            },
+            {
+                id: 2,
+                title: "任務二：運動耳機",
+                sub: "思考：8秒 (中等)",
+                duration: 8000,
+                query: "想買個跑步用的藍牙耳機，預算300-500，要求不容易掉。",
+                response: `<p>跑步耳機最核心的需求是<strong>佩戴穩固性</strong>和<strong>防水防汗</strong>。在這個價位段，為您推薦兩種不同形態的產品：</p>
+<h3>1. 韶音 OpenMove (骨傳導)</h3>
+<p><strong>特點：</strong>開放雙耳，不塞耳朵，路跑更安全。鈦合金後掛狂甩不掉，IP55防護等級。<br>
+<strong>適用：</strong>戶外夜跑、對環境音敏感的人群。</p>
+<h3>2. JBL Endurance Run 2 (掛脖式)</h3>
+<p><strong>特點：</strong>專為運動設計的TwistLock技術，佩戴非常牢固。低音效果強勁，適合跑步聽節奏感強的音樂。<br>
+<strong>適用：</strong>健身房、追求音質沉浸感的人群。</p>
+<p><strong>結論：</strong>如果主要是戶外跑，為了安全請選韶音；如果是健身房，選JBL音質更好。</p>`
+            },
+            {
+                id: 3,
+                title: "任務三：微單相機",
+                sub: "思考：11秒 (複雜)",
+                duration: 11000,
+                query: "新手入門想買微單拍vlog和風景，預算6000左右，推薦什麼機型？",
+                response: `<p>6000元價位是目前殘幅微單競爭最激烈的區間。針對您<strong>Vlog（視頻）</strong>和<strong>風景（拍照）</strong>的雙重需求，重點推薦以下兩款：</p>
+<div class="table-wrapper">
+<table class="md-table">
+  <thead><tr><th>特性</th><th>索尼 ZV-E10</th><th>佳能 R50</th></tr></thead>
+  <tbody>
+    <tr><td><strong>優勢</strong></td><td>視頻對焦極強，鏡頭群豐富</td><td>直出色彩好，操控對新手友好</td></tr>
+    <tr><td><strong>視頻規格</strong></td><td>4K 30p (有裁切), 1080p 120p</td><td>4K 30p (無裁切), 6K超採</td></tr>
+    <tr><td><strong>防抖</strong></td><td>電子防抖 (裁切較大)</td><td>電子防抖 (效果尚可)</td></tr>
+    <tr><td><strong>缺點</strong></td><td>沒有電子取景器，屏幕素質一般</td><td>RF卡口鏡頭目前較貴且少</td></tr>
+  </tbody>
+</table>
+</div>
+<h3>💡 選購建議</h3>
+<p><strong>1. 側重 Vlog 視頻：選索尼 ZV-E10</strong><br>
+它的產品展示模式和一鍵背景虛化功能是為Vlog量身定做的，且E卡口副廠鏡頭非常便宜（如適馬三劍客），後續升級成本低。</p>
+<p><strong>2. 側重 拍照/人像：選佳能 R50</strong><br>
+佳能的膚色直出非常討喜，且R50配備了電子取景器，在陽光下拍風景體驗遠好於只有屏幕的ZV-E10。</p>`
+            },
+            {
+                id: 4,
+                title: "任務四：全能筆記本",
+                sub: "思考：14秒 (深度)",
+                duration: 14000,
+                query: "預算6000，大學生，主要剪視頻+上課，要在輕薄本裡選性能最強的。",
+                response: `<p>針對您 <strong>6000元預算</strong>、<strong>輕薄便攜</strong> 以及 <strong>視頻剪輯+上課</strong> 的需求，我為您篩選了目前市面上性能釋放最激進的兩款全能本。</p>
+<p>視頻剪輯對 CPU 的多核性能和內存要求較高，因此我們優先考慮標壓處理器和 32GB 內存的版本。</p>
+<h3>💻 核心推薦機型對比</h3>
+<div class="table-wrapper">
+<table class="md-table">
+  <thead><tr><th>特性</th><th>聯想小新 Pro 16 (2024)</th><th>Redmi Book Pro 15 (2024)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>處理器</strong></td><td>Ryzen 7 7840HS (8核16線程)</td><td>Intel Core Ultra 5 125H (14核18線程)</td></tr>
+    <tr><td><strong>顯卡</strong></td><td>Radeon 780M (核顯性能極強)</td><td>Intel Arc Graphics (獨顯級核顯)</td></tr>
+    <tr><td><strong>內存</strong></td><td>32GB LPDDR5x 6400MHz</td><td>32GB LPDDR5x 7467MHz</td></tr>
+    <tr><td><strong>屏幕</strong></td><td>16英寸 2.5K 120Hz</td><td>15.6英寸 3.2K 120Hz 原色屏</td></tr>
+    <tr><td><strong>參考價</strong></td><td>¥5999 左右</td><td>¥5999 左右</td></tr>
+  </tbody>
+</table>
+</div>
+<h3>💡 深度分析與購買建議</h3>
+<p><strong>1. 性能釋放與剪輯效率</strong><br>
+聯想小新 Pro 16 擁有更強的 65W 性能釋放，配合 R7 7840HS 處理器，在長時間渲染視頻時表現更穩定。Redmi Book Pro 15 搭載的 Core Ultra 處理器雖然在 AI 性能上佔優，但持續高負載下的散熱策略偏向保守。</p>
+<p><strong>2. 接口與擴展性</strong><br>
+對於學生黨來說，<strong>SD 卡槽</strong>是剛需。小新 Pro 16 自帶全尺寸 SD 卡槽，相機拍完直接插卡導素材，無需轉接塢。而 Redmi 則需要依賴拓展塢。</p>
+<p><strong>3. 續航表現</strong><br>
+Redmi Book Pro 15 配備了 99Wh 超大電池，續航能力在同價位幾乎無敵，適合經常帶去圖書館不插電使用的場景。</p>
+<hr style="margin: 1.5rem 0; border-color: #e5e7eb;">
+<p><strong>🚀 最終結論</strong>：<br>
+如果您<strong>更看重視頻剪輯效率和接口便利性</strong>，請閉眼入 <strong>聯想小新 Pro 16</strong>。<br>
+如果您<strong>更在意續航時間和與小米手機的生態互聯</strong>，可以考慮 <strong>Redmi Book Pro 15</strong>。</p>`
+            }
+        ];
+
+        /* --- 控制變量版 SpinnerIcon (統一線寬) --- */
+        const SpinnerIcon = ({ className, animationType }) => {
+            // 基礎樣式變量 - 完全統一
+            const strokeWidth = "6"; // 統一使用 Medium 的粗細 (48px 下的 6px)
+            const opacity = "0.9";   // 統一不透明度
+            
+            // 速度控制邏輯 (唯一變量)
+            let speedClass = "";
+            if (animationType === 'low') {
+                speedClass = "speed-low";
+            } else if (animationType === 'medium') {
+                speedClass = "speed-medium";
+            } else if (animationType === 'high') {
+                speedClass = "speed-high";
+            } else {
+                // 靜態展示 (Logo)
+                return (
+                    <svg className={className} viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" shapeRendering="geometricPrecision">
+                        <circle cx="24" cy="24" r="16" fill="#000000" />
+                    </svg>
+                );
+            }
+
+            return (
+                <svg className={`${className} spinner-container ${speedClass}`} viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" shapeRendering="geometricPrecision">
+                    <circle 
+                        className={`spinner-stroke ${speedClass}`}
+                        cx="24" cy="24" r="18" 
+                        stroke="#444746" 
+                        strokeWidth={strokeWidth}
+                        strokeOpacity={opacity}
+                        fill="none"
+                    />
+                </svg>
+            );
+        };
+
+        const UserIcon = () => (
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-cover bg-center shadow-sm border border-gray-100 flex-shrink-0" style={{backgroundImage: 'url("https://api.dicebear.com/7.x/notionists/svg?seed=Felix")'}}></div>
+        );
+
+        /* --- TiltCard 組件 (純淨版) --- */
+        const TiltCard = ({ children, onClick, delay, className, wrapperClass }) => {
+            const cardRef = useRef(null);
+            const [transform, setTransform] = useState('perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)');
+            const [glow, setGlow] = useState({ x: 50, y: 50, opacity: 0 });
+            const [isHovered, setIsHovered] = useState(false);
+
+            const handleMouseMove = (e) => {
+                if (!cardRef.current) return;
+                const { left, top, width, height } = cardRef.current.getBoundingClientRect();
+                const x = (e.clientX - left) / width;
+                const y = (e.clientY - top) / height;
+                const rotateX = (0.5 - y) * 20; 
+                const rotateY = (x - 0.5) * 20;
+                setTransform(`perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`);
+                setGlow({ x: x * 100, y: y * 100, opacity: 1 });
+                setIsHovered(true);
+            };
+
+            const handleMouseLeave = () => {
+                setTransform('perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)');
+                setGlow(prev => ({ ...prev, opacity: 0 }));
+                setIsHovered(false);
+            };
+
+            return (
+                <div 
+                    className={`relative perspective-1000 group ${wrapperClass || ''}`} 
+                    style={{ animationDelay: delay }}
+                >
+                    <div 
+                        className={`absolute inset-0 rounded-2xl transition-all duration-500 ease-out 
+                        ${isHovered ? 'shadow-[0_20px_40px_-12px_rgba(0,0,0,0.12)] translate-y-1' : 'shadow-[0_8px_20px_-6px_rgba(0,0,0,0.06)] translate-y-0'}
+                        `}
+                    ></div>
+                    <button
+                        ref={cardRef}
+                        onClick={onClick}
+                        onMouseMove={handleMouseMove}
+                        onMouseLeave={handleMouseLeave}
+                        className={`
+                            relative w-full h-full overflow-hidden
+                            transition-all duration-200 ease-out
+                            backdrop-blur-xl 
+                            ${isHovered ? 'bg-white/60 border-white/80' : 'bg-white/40 border-white/50'}
+                            border
+                            rounded-2xl
+                            text-left
+                            ${className}
+                        `}
+                        style={{ transform }}
+                    >
+                        <div 
+                            className="absolute inset-0 pointer-events-none transition-opacity duration-300 z-10"
+                            style={{
+                                background: `linear-gradient(120deg, rgba(255,255,255,0) 30%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 70%)`,
+                                opacity: glow.opacity * 0.2, 
+                                backgroundPosition: `${glow.x}% ${glow.y}%`,
+                            }}
+                        />
+                        <div className="relative z-10 h-full">
+                            {children}
+                        </div>
+                    </button>
+                </div>
+            );
+        };
+
+        const ConfigScreen = ({ onStart }) => {
+            const experiments = [
+                { id: 'A', t: 'low', a: 'low', label: '條件 A', sub: '低透明 + 低動態' },
+                { id: 'B', t: 'low', a: 'medium', label: '條件 B', sub: '低透明 + 中動態' },
+                { id: 'C', t: 'low', a: 'high', label: '條件 C', sub: '低透明 + 高動態' },
+                { id: 'D', t: 'high', a: 'low', label: '條件 D', sub: '高透明 + 低動態' },
+                { id: 'E', t: 'high', a: 'medium', label: '條件 E', sub: '高透明 + 中動態' },
+                { id: 'F', t: 'high', a: 'high', label: '條件 F', sub: '高透明 + 高動態' },
+            ];
+
+            return (
+                <div className="h-full w-full flex flex-col items-center justify-center bg-[#F0F4F9] p-4 sm:p-6 overflow-y-auto relative z-0">
+                    <div className="fixed inset-0 overflow-hidden pointer-events-none z-[-1]">
+                        <div className="blob bg-purple-300 w-96 h-96 rounded-full top-0 left-0 -translate-x-1/2 -translate-y-1/2 mix-blend-multiply opacity-50"></div>
+                        <div className="blob bg-blue-300 w-96 h-96 rounded-full bottom-0 right-0 translate-x-1/2 translate-y-1/2 mix-blend-multiply opacity-50" style={{animationDelay: '-2s'}}></div>
+                        <div className="blob bg-pink-300 w-80 h-80 rounded-full top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 mix-blend-multiply opacity-40" style={{animationDelay: '-4s'}}></div>
+                    </div>
+
+                    <div className="bg-white/30 backdrop-blur-2xl p-6 sm:p-10 rounded-[24px] sm:rounded-[32px] shadow-xl border border-white/60 max-w-4xl w-full text-center animate-fade-in-up my-auto z-10">
+                        <div className="mb-6 sm:mb-8 flex justify-center">
+                            <SpinnerIcon className="w-16 h-16 sm:w-20 sm:h-20 drop-shadow-sm" animationType="" />
+                        </div>
+                        <h1 className="text-2xl sm:text-3xl font-medium mb-3 text-[#1F1F1F] drop-shadow-sm">動效優化實驗 (2x3)</h1>
+                        <p className="text-[#444746] mb-8 sm:mb-10 text-sm sm:text-base font-medium">請選擇實驗條件開始</p>
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 text-left">
+                            {experiments.map((item, idx) => (
+                                <TiltCard 
+                                    key={item.id}
+                                    onClick={() => onStart(item.t, item.a)}
+                                    delay={`${idx * 50}ms`}
+                                    className="min-h-[140px] p-6 hover:shadow-2xl"
+                                >
+                                    <div className="flex flex-col h-full justify-between pointer-events-none">
+                                        <div className="flex justify-between items-start">
+                                            <div className="font-semibold text-xl text-[#1F1F1F] group-hover:text-[#0B57D0] transition-colors">{item.label}</div>
+                                            <div className="text-[10px] bg-white/60 backdrop-blur border border-white px-2 py-0.5 rounded text-gray-600 font-mono shadow-sm">{item.id}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-sm text-[#444746] font-medium">{item.sub}</div>
+                                        </div>
+                                    </div>
+                                </TiltCard>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const TaskSelectionScreen = ({ onSelectTask, onBack }) => {
+            return (
+                <div className="h-full w-full flex flex-col items-center justify-center bg-[#F0F4F9] p-4 sm:p-6 overflow-y-auto relative z-0">
+                    <div className="fixed inset-0 overflow-hidden pointer-events-none z-[-1]">
+                        <div className="blob bg-purple-300 w-96 h-96 rounded-full top-0 left-0 -translate-x-1/2 -translate-y-1/2 mix-blend-multiply opacity-50"></div>
+                        <div className="blob bg-blue-300 w-96 h-96 rounded-full bottom-0 right-0 translate-x-1/2 translate-y-1/2 mix-blend-multiply opacity-50" style={{animationDelay: '-2s'}}></div>
+                        <div className="blob bg-pink-300 w-80 h-80 rounded-full top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 mix-blend-multiply opacity-40" style={{animationDelay: '-4s'}}></div>
+                    </div>
+
+                    <div className="bg-white/30 backdrop-blur-2xl p-6 sm:p-10 rounded-[24px] sm:rounded-[32px] shadow-xl border border-white/60 max-w-4xl w-full text-center animate-fade-in-up my-auto z-10 relative">
+                        <button onClick={onBack} className="absolute top-6 left-6 p-2 rounded-full hover:bg-black/5 transition text-[#444746]">
+                            <span className="material-symbols-rounded">arrow_back</span>
+                        </button>
+
+                        <div className="mb-6 sm:mb-8 flex justify-center">
+                            <SpinnerIcon className="w-16 h-16 sm:w-20 sm:h-20 drop-shadow-sm" animationType="" />
+                        </div>
+                        <h1 className="text-2xl sm:text-3xl font-medium mb-3 text-[#1F1F1F] drop-shadow-sm">實驗任務選擇</h1>
+                        <p className="text-[#444746] mb-8 sm:mb-10 text-sm sm:text-base font-medium">請依次點擊以下任務，體驗不同時長的反饋。</p>
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-left">
+                            {TASKS.map((task, idx) => (
+                                <TiltCard 
+                                    key={task.id}
+                                    onClick={() => onSelectTask(task)}
+                                    delay={`${idx * 50}ms`}
+                                    className="min-h-[140px] p-6 hover:shadow-2xl"
+                                >
+                                    <div className="flex flex-col h-full justify-between pointer-events-none">
+                                        <div className="flex justify-between items-start">
+                                            <div className="font-semibold text-xl text-[#1F1F1F] group-hover:text-[#0B57D0] transition-colors">{task.title}</div>
+                                            <div className="text-[10px] bg-white/60 backdrop-blur border border-white px-2 py-0.5 rounded text-gray-600 font-mono shadow-sm">Task {task.id}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs text-gray-400 mt-1 line-clamp-1">{task.query}</div>
+                                        </div>
+                                    </div>
+                                </TiltCard>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const ThoughtProcess = ({ progressTime, isComplete, duration }) => {
+            const [isExpanded, setIsExpanded] = useState(true);
+            const [thoughts, setThoughts] = useState([]);
+
+            useEffect(() => {
+                const baseThoughts = [
+                    { pct: 0.05, text: "正在分析用戶意圖...", icon: "search" },
+                    { pct: 0.15, text: "提取關鍵詞：購物需求、預算、場景", icon: "content_paste" },
+                    { pct: 0.30, text: "檢索知識庫：最新產品數據與評測", icon: "database" },
+                    { pct: 0.50, text: "對比參數：性能、價格、用戶口碑", icon: "compare_arrows" },
+                    { pct: 0.70, text: "檢測潛在問題：兼容性、售後、優缺點", icon: "speed" },
+                    { pct: 0.85, text: "篩選最佳推薦型號...", icon: "filter_alt" },
+                    { pct: 0.95, text: "正在組織回答內容...", icon: "edit_note" }
+                ];
+                const count = duration < 6000 ? 3 : (duration < 10000 ? 5 : 7);
+                const subset = baseThoughts.slice(0, count).map(t => ({
+                    ...t,
+                    time: t.pct * duration
+                }));
+                if (count < 7) {
+                    subset[subset.length - 1] = { ...baseThoughts[6], time: subset[subset.length - 1].time };
+                }
+                setThoughts(subset);
+            }, [duration]);
+
+            const visibleThoughts = thoughts.filter(t => progressTime >= t.time);
+
+            useEffect(() => {
+                if (isComplete) {
+                    const timer = setTimeout(() => setIsExpanded(false), 800); 
+                    return () => clearTimeout(timer);
+                }
+            }, [isComplete]);
+
+            return (
+                <div className="w-full max-w-md my-1 transition-all duration-500">
+                    <div 
+                        className={`bg-[#F0F4F9] rounded-xl overflow-hidden border transition-colors duration-300 ${isExpanded ? 'border-[#E3E3E3]' : 'border-transparent hover:bg-[#E3E3E3] cursor-pointer'}`}
+                    >
+                        <div 
+                            className="flex items-center justify-between px-4 py-3 cursor-pointer select-none"
+                            onClick={() => setIsExpanded(!isExpanded)}
+                        >
+                            <div className="flex items-center gap-2">
+                                {isComplete && (
+                                    <span className="material-symbols-rounded text-[#0B57D0] icon-filled text-[18px]">check_circle</span>
+                                )}
+                                <span className="text-sm font-medium text-[#444746]">
+                                    {isComplete ? "已深度思考" : "正在思考..."}
+                                </span>
+                            </div>
+                            <span className={`material-symbols-rounded text-[#444746] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}>
+                                expand_more
+                            </span>
+                        </div>
+
+                        <div 
+                            className="thought-accordion-content bg-white/40"
+                            style={{ maxHeight: isExpanded ? '400px' : '0px', opacity: isExpanded ? 1 : 0 }}
+                        >
+                            <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5">
+                                {visibleThoughts.map((log, idx) => (
+                                    <div key={idx} className="thought-item-enter flex items-start gap-3 text-[13px] text-[#444746]">
+                                        <span className="material-symbols-rounded text-[16px] opacity-70 mt-0.5 flex-shrink-0">{log.icon}</span>
+                                        <span className={`transition-colors duration-300 ${idx === visibleThoughts.length - 1 ? 'text-[#1F1F1F] font-medium' : ''}`}>
+                                            {log.text}
+                                        </span>
+                                    </div>
+                                ))}
+                                {!isComplete && (
+                                    <div className="ml-8 h-1 w-16 bg-gradient-to-r from-[#E3E3E3] to-transparent rounded animate-pulse mt-1"></div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const SimpleLoader = ({ animation }) => (
+            <div className="flex items-center gap-3 py-2">
+                <span className="text-[#444746] text-sm font-medium animate-pulse">
+                    正在思考<span className="dot-flashing">...</span>
+                </span>
+            </div>
+        );
+
+        const TypewriterEffect = ({ content, onComplete }) => {
+            const [displayContent, setDisplayContent] = useState("");
+            const [isTyping, setIsTyping] = useState(true);
+            const indexRef = useRef(0);
+            
+            useEffect(() => {
+                const tokens = content.match(/<[^>]+>|[^<]+/g) || [];
+                let timer;
+                const typeNextToken = () => {
+                    if (indexRef.current < tokens.length) {
+                        const token = tokens[indexRef.current];
+                        if (token.startsWith('<')) {
+                            setDisplayContent(prev => prev + token);
+                            indexRef.current++;
+                            timer = setTimeout(typeNextToken, token.match(/<\/(p|h\d|div|li)>/) ? 100 : 0);
+                        } else {
+                            let charIndex = 0;
+                            const typeChar = () => {
+                                if (charIndex < token.length) {
+                                    const chunk = token.slice(charIndex, charIndex + 1);
+                                    setDisplayContent(prev => prev + chunk);
+                                    charIndex += 1;
+                                    const randomDelay = Math.random() * 5 + 6; 
+                                    timer = setTimeout(typeChar, randomDelay); 
+                                } else {
+                                    indexRef.current++;
+                                    typeNextToken();
+                                }
+                            };
+                            typeChar();
+                        }
+                    } else {
+                        setIsTyping(false);
+                        if (onComplete) onComplete();
+                    }
+                };
+                typeNextToken();
+                return () => clearTimeout(timer);
+            }, [content]);
+
+            return (
+                <div 
+                    className={`prose prose-slate max-w-none text-[#1F1F1F] leading-7 text-[15px] ${isTyping ? 'typing-cursor' : ''}`}
+                    dangerouslySetInnerHTML={{ __html: displayContent }}
+                ></div>
+            );
+        };
+
+        const MainInterface = ({ config, task, onReturn }) => {
+            const [hasStarted, setHasStarted] = useState(false);
+            const [inputValue, setInputValue] = useState("");
+            const [chatState, setChatState] = useState('idle');
+            const [progressTime, setProgressTime] = useState(0);
+            const startTimeRef = useRef(0);
+            const requestRef = useRef();
+            
+            useEffect(() => {
+                if (task) {
+                    setInputValue(task.query);
+                }
+            }, [task]);
+
+            const handleSend = () => {
+                if (hasStarted) return;
+                setHasStarted(true);
+                setChatState('waiting');
+                startTimeRef.current = Date.now();
+                const animate = () => {
+                    const elapsed = Date.now() - startTimeRef.current;
+                    setProgressTime(elapsed);
+                    if (elapsed < task.duration) { 
+                        requestRef.current = requestAnimationFrame(animate);
+                    } else {
+                        cancelAnimationFrame(requestRef.current);
+                        setChatState('streaming');
+                    }
+                };
+                requestRef.current = requestAnimationFrame(animate);
+            };
+
+            const isThinkingComplete = chatState === 'streaming' || chatState === 'complete';
+
+            return (
+                <div className="flex flex-col h-full relative bg-white">
+                    <div className="flex justify-between items-center px-4 py-3 sm:px-5 sm:py-4 sticky top-0 bg-white/95 backdrop-blur-md z-20 border-b border-transparent transition-all">
+                        <div className="flex items-center gap-2 text-lg sm:text-xl font-medium text-[#444746] hover:opacity-70 transition-opacity">
+                            <span className="text-[#1F1F1F]">Chatmini</span>
+                            <span className="flex items-center justify-center bg-[#E3E3E3] text-[#444746] text-[10px] px-1.5 py-0.5 rounded font-bold tracking-wider uppercase ml-1">Exp</span>
+                        </div>
+                        <div className="flex items-center gap-2 sm:gap-4">
+                            <button 
+                                onClick={onReturn} 
+                                className={`text-sm font-medium transition-all duration-300 flex items-center gap-1.5 px-3 py-1.5 rounded-lg
+                                    ${chatState === 'complete' 
+                                        ? 'bg-[#0B57D0] text-white hover:bg-blue-700 shadow-md translate-y-0 opacity-100' 
+                                        : 'text-[#444746] hover:bg-[#F0F4F9] opacity-70 hover:opacity-100'
+                                    }`}
+                            >
+                                <span className="material-symbols-rounded text-[18px]">arrow_back</span>
+                                <span className={`${chatState === 'complete' ? 'inline' : 'hidden sm:inline'}`}>返回任務</span>
+                            </button>
+                            <UserIcon />
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto no-scrollbar pb-40 scroll-smooth">
+                        <div className="max-w-[800px] mx-auto px-4 sm:px-5 w-full">
+                            {!hasStarted && (
+                                <div className="mt-10 sm:mt-16 lg:mt-20 mb-12 animate-fade-in-up">
+                                    <h1 className="text-4xl sm:text-[56px] leading-[1.1] font-medium tracking-tight mb-2">
+                                        <span className="gemini-gradient-text">你好，同學。</span>
+                                    </h1>
+                                    <h2 className="text-4xl sm:text-[56px] leading-[1.1] text-[#C4C7C5] font-medium mb-10 sm:mb-16">準備好開始了嗎？</h2>
+                                </div>
+                            )}
+
+                            {hasStarted && (
+                                <div className="space-y-8 sm:space-y-10 mt-4 sm:mt-6 pb-20">
+                                    <div className="flex gap-3 sm:gap-4 items-start flex-row-reverse group animate-fade-in">
+                                        <div className="mt-1 flex-shrink-0"><UserIcon /></div>
+                                        <div className="bg-[#F0F4F9] px-5 py-3 sm:px-6 sm:py-4 rounded-[20px] sm:rounded-[24px] rounded-tr-sm text-[#1F1F1F] max-w-[85%] sm:max-w-[80%] leading-relaxed text-[15px] shadow-sm">{task.query}</div>
+                                    </div>
+
+                                    <div className="flex gap-3 sm:gap-4 items-start">
+                                        <div className="mt-1 flex-shrink-0 animate-fade-in">
+                                            {/* 使用新的 SpinnerIcon */}
+                                            <SpinnerIcon className="w-6 h-6 sm:w-7 sm:h-7" animationType={chatState === 'waiting' ? config.animation : ''} />
+                                        </div>
+                                        
+                                        <div className="flex-1 w-full min-w-0">
+                                            {chatState !== 'idle' && (
+                                                <div className="mt-1.5 animate-fade-in">
+                                                    {config.transparency === 'high' ? (
+                                                        <ThoughtProcess 
+                                                            progressTime={progressTime} 
+                                                            isComplete={isThinkingComplete} 
+                                                            duration={task.duration}
+                                                        />
+                                                    ) : (
+                                                        chatState === 'waiting' && <SimpleLoader animation={config.animation} />
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {isThinkingComplete && (
+                                                <div className="mt-4 animate-fade-in-up">
+                                                    <TypewriterEffect content={task.response} onComplete={() => setChatState('complete')} />
+                                                    
+                                                    {chatState === 'complete' && (
+                                                        <div className="mt-6 flex items-center gap-1 sm:gap-2 text-[#444746] animate-fade-in flex-wrap">
+                                                            <div className="flex items-center gap-1">
+                                                                 <button className="p-2 hover:bg-[#F0F4F9] rounded-full transition btn-hover-effect text-[#444746]" title="好回答">
+                                                                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" /></svg>
+                                                                 </button>
+                                                                 <button className="p-2 hover:bg-[#F0F4F9] rounded-full transition btn-hover-effect text-[#444746]" title="回答不好">
+                                                                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M10 14H5.236a2 2 0 01-1.789-2.894l3.5-7A2 2 0 018.737 3h4.018a2 2 0 01.485.06l2.769.886M9 14v6a2 2 0 002 2h.095c.5 0 .905-.405.905-.905 0-.714.211-1.412.608-2.006L17 14m0 0h2m-2 0h2.5" /></svg>
+                                                                 </button>
+                                                            </div>
+                                                            <button className="p-2 hover:bg-[#F0F4F9] rounded-full transition btn-hover-effect text-[#444746]" title="修改">
+                                                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg>
+                                                            </button>
+                                                            <button className="p-2 hover:bg-[#F0F4F9] rounded-full transition btn-hover-effect text-[#444746]" title="分享">
+                                                                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+                                                            </button>
+                                                             <button className="p-2 hover:bg-[#F0F4F9] rounded-full transition btn-hover-effect text-[#444746]" title="Google 搜索">
+                                                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="absolute bottom-0 left-0 w-full bg-white pt-2 pb-4 sm:pb-6 px-4">
+                        <div className="max-w-[800px] mx-auto relative">
+                             <div className={`transition-all duration-300 ease-in-out bg-[#F0F4F9] rounded-[24px] sm:rounded-[32px] flex items-end px-3 py-2 sm:px-4 sm:py-3.5 border border-transparent shadow-sm ${hasStarted ? 'opacity-90 hover:opacity-100' : 'opacity-100'}`}>
+                                <div className="p-2 mb-0.5 rounded-full hover:bg-[#E3E3E3] cursor-pointer text-[#444746] transition flex-shrink-0 btn-hover-effect">
+                                    <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+                                </div>
+                                <input type="text" value={inputValue} readOnly placeholder="输入指令或问题..." className="flex-1 bg-transparent border-none outline-none text-[#1F1F1F] px-2 sm:px-3 py-2 text-base sm:text-lg placeholder-[#444746]" />
+                                <div className="flex items-center gap-1 mb-0.5 flex-shrink-0">
+                                    {chatState === 'waiting' || chatState === 'streaming' ? (
+                                        <div className="p-2 rounded-full bg-[#1F1F1F] text-white cursor-default animate-pulse ml-1">
+                                            <div className="w-5 h-5 flex items-center justify-center">
+                                                <div className="w-2.5 h-2.5 bg-white rounded-[1px]"></div>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div onClick={!hasStarted ? handleSend : undefined} className={`p-2 rounded-full transition ml-1 ${inputValue ? 'bg-[#0B57D0] hover:bg-blue-700 text-white cursor-pointer btn-hover-effect' : 'bg-transparent text-[#444746] opacity-50 cursor-default'}`}>
+                                            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" /></svg>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <p className="text-center text-[10px] text-[#444746] mt-2 pb-1 opacity-60 scale-90 sm:scale-100">
+                                Chatmini 可能会显示不准确的信息，包括有关人物的信息，因此请务必再次检查其回复。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [screen, setScreen] = useState('config'); 
+            const [config, setConfig] = useState({ transparency: 'low', animation: 'low' });
+            const [activeTask, setActiveTask] = useState(null);
+
+            const startExperiment = (transparency, animation) => {
+                setConfig({ transparency, animation });
+                setScreen('task_selection');
+            };
+
+            const handleSelectTask = (task) => {
+                setActiveTask(task);
+                setScreen('chat');
+            };
+
+            const handleReturnToTasks = () => {
+                setActiveTask(null);
+                setScreen('task_selection');
+            };
+
+            const handleBackToConfig = () => {
+                setScreen('config');
+            };
+
+            return (
+                <div className="h-full w-full">
+                    {screen === 'config' && <ConfigScreen onStart={startExperiment} />}
+                    {screen === 'task_selection' && <TaskSelectionScreen onSelectTask={handleSelectTask} onBack={handleBackToConfig} />}
+                    {screen === 'chat' && <MainInterface config={config} task={activeTask} onReturn={handleReturnToTasks} />}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
